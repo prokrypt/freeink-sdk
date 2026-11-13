@@ -15,10 +15,11 @@
 // forces SdFat's USE_UTF8_LONG_NAMES on for the whole build — without it,
 // SdFat mangles any non-ASCII long filename into an unopenable path.
 
-#include <cstdint>
 #include <BoardConfig.h>
 #include <SdFat.h>
 #include <WString.h>
+
+#include <cstdint>
 
 #include <string>
 #include <vector>
