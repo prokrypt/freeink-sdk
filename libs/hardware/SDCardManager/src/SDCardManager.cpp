@@ -2,9 +2,10 @@
 
 #include <BoardConfig.h>
 #include <Logging.h>
+#include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_task_wdt.h>
-#include <SPI.h>
+
 #include <new>
 
 #include "SdmmcBlockDevice.h"  // no-op unless FREEINK_SD_SDMMC
@@ -97,6 +98,7 @@ FsBlockDeviceInterface* SDCardManager::rawBlockDevice() { return _dev; }
 
 FsBlockDeviceInterface* SDCardManager::detachFilesystemForRawAccess() {
   if (!initialized || !_dev) return nullptr;
+  if (!syncFilesystem()) return nullptr;
   _vol.end();
   initialized = false;
   cachedTotalBytes = 0;
@@ -105,10 +107,11 @@ FsBlockDeviceInterface* SDCardManager::detachFilesystemForRawAccess() {
   return _dev;
 }
 
-void SDCardManager::shutdown() {
-  if (!initialized || !_dev) return;
-  // FsVolume::end() flushes SdFat's cached FAT/directory sectors; SDMMC block
-  // writes are synchronous, so the card is consistent once it returns.
+bool SDCardManager::shutdown() {
+  if (!initialized || !_dev) return true;
+  if (!syncFilesystem()) return false;
+  // end() only releases the mounted volume; syncFilesystem() must succeed
+  // before stopping the host or changing the bus pads.
   _vol.end();
   _dev->end();  // frees the card and runs sdmmc_host_deinit()
   // sdmmc_host_deinit() leaves the bus pads in their last GPIO-matrix state:
@@ -128,6 +131,7 @@ void SDCardManager::shutdown() {
   cachedTotalBytes = 0;
   cachedUsedBytes = 0;
   cachedUsedBytesValid = false;
+  return true;
 }
 #else
 SDCardManager::SDCardManager() : sd() {}
@@ -148,12 +152,12 @@ bool SDCardManager::begin() {
   // Pins/clock come from the runtime-active profile (board-overridable via
   // BoardConfig::ACTIVE.sd.spiHz; 0 = default). Read after device selection.
   const uint8_t SD_CS = BoardConfig::ACTIVE.sd.cs;
-  const int8_t SD_SCLK = BoardConfig::ACTIVE.sd.sclk >= 0 ? BoardConfig::ACTIVE.sd.sclk
-                                                          : (BoardConfig::ACTIVE.sd.separateSpi ? -1
-                                                                                                : BoardConfig::ACTIVE.display.sclk);
-  const int8_t SD_MOSI = BoardConfig::ACTIVE.sd.mosi >= 0 ? BoardConfig::ACTIVE.sd.mosi
-                                                          : (BoardConfig::ACTIVE.sd.separateSpi ? -1
-                                                                                                : BoardConfig::ACTIVE.display.mosi);
+  const int8_t SD_SCLK = BoardConfig::ACTIVE.sd.sclk >= 0
+                             ? BoardConfig::ACTIVE.sd.sclk
+                             : (BoardConfig::ACTIVE.sd.separateSpi ? -1 : BoardConfig::ACTIVE.display.sclk);
+  const int8_t SD_MOSI = BoardConfig::ACTIVE.sd.mosi >= 0
+                             ? BoardConfig::ACTIVE.sd.mosi
+                             : (BoardConfig::ACTIVE.sd.separateSpi ? -1 : BoardConfig::ACTIVE.display.mosi);
   const int8_t SD_MISO = BoardConfig::ACTIVE.sd.miso;
   const uint32_t SPI_FQ = BoardConfig::ACTIVE.sd.spiHz != 0 ? BoardConfig::ACTIVE.sd.spiHz : 40000000;
 
@@ -312,6 +316,7 @@ FsBlockDeviceInterface* SDCardManager::detachFilesystemForRawAccess() {
   if (!initialized) return nullptr;
   auto* const card = sd.card();
   if (!card) return nullptr;
+  if (!syncFilesystem()) return nullptr;
   // FsVolume::end() ONLY — deliberately not sd.end(), which would also call
   // SdCard::end() and tear down the card session the USB host is about to read
   // through. The card stays initialized and selected; remounting later goes
@@ -333,9 +338,23 @@ FsBlockDeviceInterface* SDCardManager::detachFilesystemForRawAccess() { return n
 #endif  // USE_BLOCK_DEVICE_INTERFACE || HAS_SDIO_CLASS
 #endif  // FREEINK_SD_SDMMC
 
-bool SDCardManager::ready() const {
-  return initialized;
+bool SDCardManager::syncFilesystem() {
+  if (!initialized) return false;
+  // FsFile stores the root handle inline. Its sync() reaches the mounted
+  // FAT/exFAT volume cache, unlike FsVolume::end(), which only forgets it.
+  FsFile root;
+  if (!root.openRoot(&vol())) {
+    if (Serial) Serial.printf("[%lu] [SD] Could not open volume for sync\n", millis());
+    return false;
+  }
+  const bool synced = root.sync();
+  const bool closed = root.close();
+  if ((!synced || !closed) && Serial)
+    Serial.printf("[%lu] [SD] Volume sync failed; keeping filesystem mounted\n", millis());
+  return synced && closed;
 }
+
+bool SDCardManager::ready() const { return initialized; }
 
 std::vector<String> SDCardManager::listFiles(const char* path, const int maxFiles) {
   std::vector<String> ret;
@@ -464,8 +483,7 @@ bool SDCardManager::readFileToStream(const char* path, Print& out, const size_t 
 }
 
 size_t SDCardManager::readFileToBuffer(const char* path, char* buffer, const size_t bufferSize, const size_t maxBytes) {
-  if (!buffer || bufferSize == 0)
-    return 0;
+  if (!buffer || bufferSize == 0) return 0;
   if (!initialized) {
     LOG_ERR("SD", "not initialized; cannot read file");
     buffer[0] = '\0';
@@ -593,9 +611,8 @@ bool SDCardManager::sdUsedBytes(uint64_t& usedBytes) {
       LOG_ERR("SD", "Failed to count free clusters");  // Serial here breaks consumers whose Logging.h remaps it
       cachedUsedBytes = 0;
     } else {
-      const uint64_t cappedFree = (static_cast<uint64_t>(freeClusters) > clusterCount)
-                                      ? clusterCount
-                                      : static_cast<uint64_t>(freeClusters);
+      const uint64_t cappedFree =
+          (static_cast<uint64_t>(freeClusters) > clusterCount) ? clusterCount : static_cast<uint64_t>(freeClusters);
       cachedUsedBytes = (clusterCount - cappedFree) * vol().bytesPerCluster();
     }
     cachedUsedBytesValid = true;
