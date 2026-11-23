@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include <OpdsLog.h>
 #include <XmlParserUtils.h>
+#if __has_include(<sdkconfig.h>)
+#include <sdkconfig.h>
+#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,13 +18,15 @@ constexpr size_t STRING_HEADROOM_BYTES = 4096;  // left for the entries' own str
 constexpr size_t MIN_ENTRY_CAPACITY = 8;
 
 size_t affordableEntries(const size_t cap) {
-#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
-  // Reserves over 1 KB go to PSRAM first on S3 builds, so count every 8-bit heap, not only internal.
-  const size_t block = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+#if defined(CONFIG_SPIRAM_USE_MALLOC) && defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
+  // The entry vector is one large block, which malloc places in PSRAM.
+  const size_t psramBlock = ESP.getMaxAllocPsram();
+  constexpr size_t psramMinBytes = CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL;
 #else
-  const size_t block = ESP.getMaxAllocHeap();
+  const size_t psramBlock = 0;
+  constexpr size_t psramMinBytes = NO_PSRAM_MALLOC;
 #endif
-  return std::min(cap, block > STRING_HEADROOM_BYTES ? (block - STRING_HEADROOM_BYTES) / sizeof(OpdsEntry) : 0);
+  return entriesFitting(cap, ESP.getMaxAllocHeap(), psramBlock, psramMinBytes, STRING_HEADROOM_BYTES);
 }
 }  // namespace
 
