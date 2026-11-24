@@ -18,6 +18,8 @@
 namespace freeink {
 
 bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
+  _readError = false;
+  _beginError = BeginError::Unknown;
   if (pins.busWidth == 0) return false;
   // The sleep path may hold the bus pads (Picco); a held pad ignores the slot setup.
   for (const int8_t pin : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3}) {
@@ -126,6 +128,7 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   const bool coldStart = resetReason == ESP_RST_POWERON;
   const bool offBeforeMount = resetReason == ESP_RST_DEEPSLEEP || coldStart;
   esp_err_t mountErr = ESP_FAIL;
+  bool lastFailureWasCardInit = false;
   int attempt = 0;
   for (; attempt < 4; attempt++) {
     const bool powerCycle = BoardConfig::ACTIVE.sd.powerCycleOnMount;
@@ -147,14 +150,17 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
     esp_err_t e = sdmmc_card_init(&host, card);
     if (e != ESP_OK && card->csd.capacity == 0) {
       mountErr = e;  // failed before CSD — nothing to read; power-cycle and retry
+      lastFailureWasCardInit = true;
       continue;
     }
     // CSD is valid (capacity known); prove real block I/O before committing.
     e = sdmmc_read_sectors(card, _dmaBuffer, 0, 1);
     mountErr = e;
+    lastFailureWasCardInit = false;
     if (e == ESP_OK) break;
   }
   if (mountErr != ESP_OK) {
+    _beginError = lastFailureWasCardInit ? BeginError::CardNotDetected : BeginError::CardCommunicationFailure;
     LOG_ERR("SD", "SDMMC mount failed after retries: %s", esp_err_to_name(mountErr));
     heap_caps_free(_dmaBuffer);
     _dmaBuffer = nullptr;
@@ -195,7 +201,10 @@ bool SdmmcBlockDevice::readSectors(Sector_t sector, uint8_t* dst, size_t ns) {
   while (ns > 0) {
     const size_t count = ns > kMaxTransferSectors ? kMaxTransferSectors : ns;
     const size_t bytes = count * kSectorSize;
-    if (sdmmc_read_sectors(static_cast<sdmmc_card_t*>(_card), _dmaBuffer, sector, count) != ESP_OK) return false;
+    if (sdmmc_read_sectors(static_cast<sdmmc_card_t*>(_card), _dmaBuffer, sector, count) != ESP_OK) {
+      _readError = true;
+      return false;
+    }
     memcpy(dst, _dmaBuffer, bytes);
     sector += count;
     dst += bytes;

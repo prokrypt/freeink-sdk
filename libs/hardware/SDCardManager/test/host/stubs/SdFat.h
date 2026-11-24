@@ -8,6 +8,13 @@
 using oflag_t = int;
 constexpr oflag_t O_RDONLY = 0, O_RDWR = 1, O_CREAT = 2, O_TRUNC = 4;
 class FsBlockDeviceInterface {};
+constexpr uint8_t SHARED_SPI = 0;
+constexpr uint8_t USER_SPI_BEGIN = 1;
+constexpr uint8_t SD_CARD_ERROR_CMD0 = 1;
+struct SdSpiConfig {
+  SdSpiConfig(uint8_t, uint8_t, uint32_t) {}
+  SdSpiConfig(uint8_t, uint8_t, uint32_t, void*) {}
+};
 
 namespace fakeSd {
 inline std::vector<uint8_t> data;
@@ -21,6 +28,8 @@ inline uint32_t readMs = 0;
 inline int32_t freeClusters = 1;
 inline uint32_t clusters = 1;
 inline unsigned clusterScans = 0;
+inline bool cardBeginFails = false, volumeBeginFails = false;
+inline uint8_t cardErrorCode = 0;
 }  // namespace fakeSd
 
 class FsFile {
@@ -77,6 +86,9 @@ class FsVolume {
 class SdFat : public FsVolume {
  public:
   bool begin(uint8_t, uint32_t) { return true; }
-  int sdErrorCode() const { return 0; }
+  bool cardBegin(SdSpiConfig) { return !fakeSd::cardBeginFails; }
+  bool volumeBegin() { return !fakeSd::volumeBeginFails; }
+  const void* card() const { return this; }
+  int sdErrorCode() const { return fakeSd::cardErrorCode; }
   int sdErrorData() const { return 0; }
 };
