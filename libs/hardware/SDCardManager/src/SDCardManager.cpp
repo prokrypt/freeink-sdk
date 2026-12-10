@@ -344,13 +344,12 @@ bool SDCardManager::syncFilesystem() {
   // FAT/exFAT volume cache, unlike FsVolume::end(), which only forgets it.
   FsFile root;
   if (!root.openRoot(&vol())) {
-    if (Serial) Serial.printf("[%lu] [SD] Could not open volume for sync\n", millis());
+    LOG_ERR("SD", "Could not open volume for sync");
     return false;
   }
   const bool synced = root.sync();
   const bool closed = root.close();
-  if ((!synced || !closed) && Serial)
-    Serial.printf("[%lu] [SD] Volume sync failed; keeping filesystem mounted\n", millis());
+  if (!synced || !closed) LOG_ERR("SD", "Volume sync failed; keeping filesystem mounted");
   return synced && closed;
 }
 
@@ -406,12 +405,12 @@ String SDCardManager::readFile(const char* path) {
   String content;
   const uint64_t size = f.size();
   if (size > maxSize) {
-    if (Serial) Serial.printf("[%lu] [SD] %s is too large for readFile (%u bytes)\n", millis(), path, static_cast<unsigned>(size));
+    LOG_ERR("SD", "%s is too large for readFile (%u bytes)", path, static_cast<unsigned>(size));
     f.close();
     return content;
   }
   if (size > 0 && !content.reserve(static_cast<unsigned int>(size))) {
-    if (Serial) Serial.printf("[%lu] [SD] out of memory reading %s (%u bytes)\n", millis(), path, static_cast<unsigned>(size));
+    LOG_ERR("SD", "out of memory reading %s (%u bytes)", path, static_cast<unsigned>(size));
     f.close();
     return content;
   }
