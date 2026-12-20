@@ -8,6 +8,9 @@
 // integration point for the TLS 1.3 transport.
 #if defined(FREEINK_NET_WOLFSSL)
 #include <wolfssl/ssl.h>
+#include <wolfssl/error-ssl.h>
+#include <wolfssl/wolfcrypt/error-crypt.h>
+#include <wolfssl/wolfcrypt/wolfmath.h>
 #if defined(FREEINK_WOLFSSL_RETAIN_INPUT_BUFFER)
 #include <wolfssl/internal.h>
 #include <atomic>
@@ -104,6 +107,16 @@ bool isWantIo(const int err) {
   // an out-of-memory handshake spin until the deadline instead of failing fast.
   return err == WOLFSSL_ERROR_WANT_READ || err == WOLFSSL_ERROR_WANT_WRITE;
 }
+
+bool isOutOfMemory(const int err) {
+  // wolfSSL reports a failed allocation inside RSA math as MP_EXPTMOD_E.
+  if (err == MEMORY_E || err == MP_MEM || err == MP_EXPTMOD_E) return true;
+  // PEER_KEY_ERROR also means a bad server key. Decoding an RSA key allocates
+  // blocks of about 9KB, so blame memory only when such a block may not fit.
+  constexpr uint32_t kKeyDecodeBlock = 16 * 1024;
+  // malloc can place it in PSRAM, so that heap counts too (0 without PSRAM).
+  return err == PEER_KEY_ERROR && ESP.getMaxAllocHeap() < kKeyDecodeBlock && ESP.getMaxAllocPsram() < kKeyDecodeBlock;
+}
 }  // namespace
 
 int SecureClient::connectWithMethod(const char* host, uint16_t port, void* method, const char* label) {
@@ -134,6 +147,7 @@ int SecureClient::connectWithMethod(const char* host, uint16_t port, void* metho
 
   auto* ctx = wolfSSL_CTX_new(static_cast<WOLFSSL_METHOD*>(method));
   if (!ctx) {
+    _outOfMemory = true;
     LOG_ERR("TLS", "CTX alloc failed (%s), free heap %u", label, (unsigned)ESP.getFreeHeap());
     _transport.stop();
     return 0;
@@ -151,6 +165,7 @@ int SecureClient::connectWithMethod(const char* host, uint16_t port, void* metho
 
   auto* ssl = wolfSSL_new(ctx);
   if (!ssl) {
+    _outOfMemory = true;
     LOG_ERR("TLS", "SSL alloc failed (%s), free heap %u", label, (unsigned)ESP.getFreeHeap());
     stop();
     return 0;
@@ -202,6 +217,7 @@ int SecureClient::connectWithMethod(const char* host, uint16_t port, void* metho
   while ((ret = wolfSSL_connect(ssl)) != WOLFSSL_SUCCESS) {
     const int err = wolfSSL_get_error(ssl, ret);
     if (!isWantIo(err)) {
+      if (isOutOfMemory(err)) _outOfMemory = true;
       LOG_ERR("TLS", "wolfSSL_connect failed (%s): %d", label, err);
       stop();
       return 0;
@@ -220,6 +236,7 @@ int SecureClient::connectWithMethod(const char* host, uint16_t port, void* metho
     delay(5);
   }
   _connected = true;
+  _outOfMemory = false;  // the first attempt may have run out before this one succeeded
   _handshakeOk = true;
   LOG_DBG("TLS", "Handshake ok (%s): %s / %s in %lu ms resumed=%d", label, wolfSSL_get_version(ssl),
           wolfSSL_get_cipher(ssl), (unsigned long)(millis() - started), wolfSSL_session_reused(ssl));
@@ -259,6 +276,7 @@ bool SecureClient::abortRequested() {
 
 int SecureClient::connect(const char* host, uint16_t port) {
   _aborted = false;
+  _outOfMemory = false;
   _readFailed = false;
   stop();
   if (abortRequested() || !hostResolves(host)) return 0;
@@ -304,6 +322,7 @@ int SecureClient::read(uint8_t* buf, size_t size) {
     _connected = false;
     return 0;
   }
+  if (isOutOfMemory(err)) _outOfMemory = true;
   // A mid-stream failure is invisible to callers (they just see the connection
   // die); the error code distinguishes an OOM (MEMORY_E -125) from a peer
   // drop or MAC failure.
