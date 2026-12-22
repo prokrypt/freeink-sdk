@@ -113,6 +113,9 @@ class FreeInkDisplay {
   void setInverted(bool inverted);
   bool toggleInverted();
   bool isInverted() const { return _inverted; }
+  // How light the panel's four image gray levels look (black, dark, light,
+  // white; 0 = black, 255 = white). Even spacing when no driver is selected.
+  void imageGrayLevels(uint8_t levels[4]) const;
   // Opt-in for overlay gray (text AA) while inverted, on drivers that fold it
   // in panel polarity (PanelDriver::supportsInvertedOverlayGray). Off: every
   // gray step is dropped while inverted, as before. Absolute/Direct stay off.

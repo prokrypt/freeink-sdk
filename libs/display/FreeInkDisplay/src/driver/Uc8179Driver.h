@@ -89,6 +89,9 @@ class Uc8179Driver : public PanelDriver {
   void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
   bool supportsInvertedOverlayGray() const override { return true; }
 
+  // No imageGrayLevels() override: upstream's 0/60/179/255 was measured on its
+  // own short gray LUT, not on kDirectGraySet, which every gray pass here runs.
+
   // --- 4-level grayscale (anti-aliasing) ---
   // CrossPoint supplies two full 1bpp overlay masks. The driver combines them
   // with the displayed B/W base to recover Factory.bin's absolute 2-bit planes,

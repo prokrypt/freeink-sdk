@@ -654,6 +654,11 @@ bool FreeInkDisplay::invertedGrayBlocked() const {
   return _inverted && !(_invertedTextGray && _driver != nullptr && _driver->supportsInvertedOverlayGray());
 }
 
+void FreeInkDisplay::imageGrayLevels(uint8_t levels[4]) const {
+  for (uint8_t i = 0; i < 4; ++i) levels[i] = static_cast<uint8_t>(i * 85);
+  if (_driver) _driver->imageGrayLevels(levels);
+}
+
 void FreeInkDisplay::powerOffBetweenFrames() {
 #if FREEINK_DEVICE_PICCO
   if (!_driver || !BoardConfig::isPicco()) return;

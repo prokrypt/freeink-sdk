@@ -72,6 +72,11 @@ class Uc8279X4Driver : public PanelDriver {
 
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
+  // Measured upstream on an X4 Classic with a gray chart through the sleep image
+  // path (kQualityBank, same bytes here; upstream also writes a measured VCOM):
+  // dark and light gray at about 0.17 and 0.49 of the way from black to white.
+  // The X4 Pro panel is not measured on this bank.
+  void imageGrayLevels(uint8_t levels[4]) const override;
 
   void display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;
   bool displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;

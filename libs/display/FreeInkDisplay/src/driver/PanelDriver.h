@@ -237,6 +237,11 @@ class PanelDriver {
   // True while the panel shows a gray image whose pixel state a B/W frame
   // cannot describe (UC8179 direct gray): such a frame must not be seeded.
   virtual bool grayOnPanel() const { return false; }
+  // How light the four absolute-plane image gray levels (black, dark, light,
+  // white) look on the panel, 0 = black to 255 = white, as measured with a gray
+  // chart (docs/measuring-gray-levels.md). Image dithering quantizes to these.
+  // Unmeasured panels keep the caller's even spacing (0/85/170/255).
+  virtual void imageGrayLevels(uint8_t levels[4]) const { (void)levels; }
   // Smooth gray: every gray page shows its B/W base first, then the gray pass
   // holds black/white pixels and only gray pixels swing (UC8179 only).
   virtual void setSmoothGray(bool smooth) { (void)smooth; }

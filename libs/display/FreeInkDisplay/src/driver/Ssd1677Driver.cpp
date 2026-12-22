@@ -974,6 +974,12 @@ void Ssd1677Driver::setCustomLut(EpdBus& bus, bool enabled, const unsigned char*
   _customLutActive = true;
 }
 
+void Ssd1677Driver::imageGrayLevels(uint8_t levels[4]) const {
+  if (!BoardConfig::isX4Pro()) return;
+  levels[1] = 89;
+  levels[2] = 204;
+}
+
 void Ssd1677Driver::deepSleep(EpdBus& bus) {
   // Stock parity (_powerOff): park the border at its init value so it is not left
   // driven with the full-refresh waveform through deep sleep, then power down
