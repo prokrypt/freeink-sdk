@@ -89,6 +89,11 @@ class Ssd1677Driver : public PanelDriver {
 
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
+  // Measured upstream on an X4 Pro (SSD1677) with a gray chart through the sleep
+  // image path (lut_factory_quality, same bytes here): dark and light gray at
+  // about 0.35 and 0.80 of the way from black to white. Other boards on this
+  // driver are not measured.
+  void imageGrayLevels(uint8_t levels[4]) const override;
   void powerOffBetweenFrames(EpdBus& bus) override;
 
   void display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;

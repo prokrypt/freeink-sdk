@@ -563,6 +563,12 @@ void Uc8279X4Driver::requestResync(uint8_t settlePasses) {
 
 void Uc8279X4Driver::skipInitialResync() { _needFullClear = false; }
 
+void Uc8279X4Driver::imageGrayLevels(uint8_t levels[4]) const {
+  if (!BoardConfig::isX4Classic()) return;
+  levels[1] = 43;
+  levels[2] = 125;
+}
+
 void Uc8279X4Driver::deepSleep(EpdBus& bus) {
   _directGrayOnPanel = false;
   _grayImagePass = false;

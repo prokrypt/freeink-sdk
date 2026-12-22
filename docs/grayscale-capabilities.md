@@ -66,9 +66,11 @@ EPUB sleep covers, and grayscale BMP viewing on supported panels. Gray text-AA,
 EPUB/XTC page rendering and regular white-as-transparent BMP overlays keep their
 existing overlay pipeline. Alpha BMP and PNG sleep overlays select absolute mode
 on supported panels, retaining the composed B/W background in both planes and
-rewriting every visible overlay pixel. No extra framebuffer is allocated. The image quantizer uses evenly spaced levels for
-absolute covers and a separate `_original` BMP cache name, so older AA-tuned
-cover caches are not silently reused. Decode/rewind failures cancel the absolute pass. SSD1677 keeps the previous
+rewriting every visible overlay pixel. No extra framebuffer is allocated. The image quantizer dithers absolute covers
+to the panel's measured gray levels (`FreeInkDisplay::imageGrayLevels()`, see
+[Measuring gray levels](measuring-gray-levels.md)) and uses a separate
+BMP cache name, extended with the levels when they are not evenly spaced, so
+older cover caches are not silently reused. Decode/rewind failures cancel the absolute pass. SSD1677 keeps the previous
 display visible; controllers with separate conditioning keep their B/W base. No user setting or build flag is
 required.
 
@@ -85,7 +87,10 @@ Overlay with the same input bytes.
 | `asyncBase` | An ordinary asynchronous B/W refresh can supply the base. Dedicated X3 grayscale-base waveforms do not qualify. |
 | `stagingWhileBusy` | Strip uploads and `prepareGrayscaleTarget()` stage host data without SPI access while a B/W waveform is pending. This does not authorize arbitrary display calls while BUSY. |
 
-The facade reports no grayscale while inverted or without a driver. A pending
+The facade reports no grayscale while inverted or without a driver, except
+overlay gray on drivers that fold it in panel polarity: `setInvertedTextGray()`
+for text AA, `setInvertedImageGray()` for pages whose only gray is pictures
+(both UC8179). A pending
 inversion transition disables `asyncBase`. CrossPoint's renderer additionally
 disables `asyncBase` when its fading fix is active. Re-query after changing
 controller or inversion settings; the descriptor is a snapshot, not an object
