@@ -1661,7 +1661,8 @@ constexpr BoardProfile STICKY = {
     // vendor demo's pin_config.h confirms these as the EPD bus pins), SD_CS8,
     // SD_PWR_EN10. SD bus-sharing is inferred (the demo doesn't exercise SD) —
     // verify CS/transactions don't collide with the panel on hardware.
-    {13, 12, 14, 8, 10, false, 0},
+    // spiHz 20 MHz: the SD clock Seeed's stock firmware uses.
+    {13, 12, 14, 8, 10, false, 20000000},
     // up5 down6; OK/confirm == power button GPIO4 (vendor demo: PIN_BTN_OK = PIN_POWER_BTN).
     // back/left/right come from touch. Active-low (10K pull-ups to VDD_3V3, button to GND).
     {PIN_UNASSIGNED, 4, PIN_UNASSIGNED, PIN_UNASSIGNED, 5, 6, 4, false},
