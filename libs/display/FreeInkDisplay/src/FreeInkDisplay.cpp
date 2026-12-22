@@ -250,6 +250,7 @@ void FreeInkDisplay::selectDriver() {
   // A driver chosen after setInverted() (begin(), setDisplayX3()) must still
   // learn the standing content polarity.
   if (_driver) _driver->setBackgroundHint(_inverted);
+  if (_driver) _driver->setInvertedImageGray(_invertedImageGray);
 }
 
 const char* FreeInkDisplay::getControllerName() const { return _driver ? _driver->controllerName() : nullptr; }
@@ -651,12 +652,23 @@ void FreeInkDisplay::syncPendingAsync() {
 }
 
 bool FreeInkDisplay::invertedGrayBlocked() const {
-  return _inverted && !(_invertedTextGray && _driver != nullptr && _driver->supportsInvertedOverlayGray());
+  if (!_inverted) return false;
+  return !(_invertedTextGray && _driver != nullptr && _driver->supportsInvertedOverlayGray()) &&
+         !(_invertedImageGray && supportsInvertedImageGray());
 }
 
 void FreeInkDisplay::imageGrayLevels(uint8_t levels[4]) const {
   for (uint8_t i = 0; i < 4; ++i) levels[i] = static_cast<uint8_t>(i * 85);
   if (_driver) _driver->imageGrayLevels(levels);
+}
+
+bool FreeInkDisplay::supportsInvertedImageGray() const {
+  return _driver != nullptr && _driver->supportsInvertedImageGray();
+}
+
+void FreeInkDisplay::setInvertedImageGray(const bool enabled) {
+  _invertedImageGray = enabled;
+  if (_driver) _driver->setInvertedImageGray(enabled);
 }
 
 void FreeInkDisplay::powerOffBetweenFrames() {

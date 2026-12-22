@@ -162,6 +162,26 @@ static_assert(kDirectGrayHoldDarkSet.row[lutbalance::Ww][0] == 0 && kDirectGrayH
                   kDirectGrayHoldDarkSet.row[lutbalance::Wk][6] == 0x91,
               "dark hold: background and text hold, only WK drives");
 
+// Pictures on a dark page (setInvertedImageGray): the light hold set plus the
+// dark-gray (WK) row, which text AA leaves black. The B/W base shows both grays
+// black, so like light gray above, dark gray only gets the stock row's last
+// pulse (2 white) after as many black frames, unseen on black. The page around
+// the picture holds: no full-screen flash.
+// Inferred: grays set from the base, not from the stock full swing, are not
+// vendor-calibrated (bench on device).
+constexpr lutbalance::LutSet makeDirectGrayHoldImage() {
+  lutbalance::LutSet s = kDirectGrayHoldSet;
+  uint8_t* wk = s.row[lutbalance::Wk];
+  wk[1] = 18;    // group 0 (all ground) TP_A: 8 -> 18, so the row stays 50 frames
+  wk[6] = 0x60;  // group 1 as stock: A VDH, B VDL
+  wk[7] = 2;     // group 1 TP_A (VDH): 12 -> 2
+  return s;
+}
+static_assert(kDirectGraySet.row[lutbalance::Wk][6] == 0x60 && kDirectGraySet.row[lutbalance::Wk][7] == 12 &&
+                  kDirectGraySet.row[lutbalance::Wk][8] == 2 && kDirectGraySet.row[lutbalance::Wk][12] == 0,
+              "makeDirectGrayHoldImage edits the stock dark-gray row by index");
+constexpr lutbalance::LutSet kDirectGrayHoldImageSet = makeDirectGrayHoldImage();
+
 // Balanced DU register LUT: changing pixels get `frames` away from the target
 // (invisible: they are already there), then `frames` to it, so every row nets
 // zero. VCOM, WW and KK hold: unchanged pixels are not driven. Row:
@@ -1357,9 +1377,10 @@ void Uc8179Driver::copyGrayscaleLsb(EpdBus& bus, const uint8_t* lsb) {
     // while its B/W base is 0 for every non-white pixel and 1 for white.
     // Folding the base into its LSB mask produces stock plane0:
     //   plane0 = base | maskLsb.
-    // Dark mode: the base is in panel polarity (inverted) and every level is
+    // Dark mode text: the base is in panel polarity (inverted) and every level is
     // the NOT of light mode's, so plane0 = base & ~maskLsb (research check.py).
-    if (_darkBackground) {
+    // Dark mode pictures are in panel polarity already and fold as in light mode.
+    if (darkFold()) {
       for (uint32_t i = 0; i < _bufferSize; i++) _grayBase[i] = static_cast<uint8_t>(_grayBase[i] & ~lsb[i]);
     } else {
       for (uint32_t i = 0; i < _bufferSize; i++) _grayBase[i] = static_cast<uint8_t>(_grayBase[i] | lsb[i]);
@@ -1405,8 +1426,8 @@ void Uc8179Driver::copyGrayscaleMsb(EpdBus& bus, const uint8_t* msb) {
     // mask are still available: base = plane0 & plane1.
     // Dark: base = plane0 | plane1 = plane0 | maskMsb.
     for (uint32_t i = 0; i < _bufferSize; i++) {
-      _grayBase[i] = static_cast<uint8_t>(_darkBackground ? _grayBase[i] | msb[i]
-                                                          : _grayBase[i] & (_grayBase[i] ^ msb[i]));
+      _grayBase[i] = static_cast<uint8_t>(darkFold() ? _grayBase[i] | msb[i]
+                                                     : _grayBase[i] & (_grayBase[i] ^ msb[i]));
     }
     _grayBaseValid = true;
   } else {
@@ -1466,12 +1487,15 @@ bool Uc8179Driver::startGray(EpdBus& bus) {
     configureDirectGrayscale(bus);
     _holdBwPass = grayPassHolds(overlayPlanes);
     // Overlay planes only come here while inverted (FreeInkDisplay gates the
-    // rest), so the dark flag picks the mirrored hold set for overlay pages only.
+    // rest), so the dark flag picks the mirrored (text) or picture hold set for
+    // overlay pages only.
     if (_holdBwPass) {
-      writeLutSet(bus, _darkBackground
-                           ? lutbalance::checkedTable<kDirectGrayHoldDarkSet, lutbalance::Policy::Absolute>()
+      writeLutSet(bus, darkFold() ? lutbalance::checkedTable<kDirectGrayHoldDarkSet, lutbalance::Policy::Absolute>()
+                       : _darkBackground
+                           ? lutbalance::checkedTable<kDirectGrayHoldImageSet, lutbalance::Policy::Absolute>()
                            : lutbalance::checkedTable<kDirectGrayHoldSet, lutbalance::Policy::Absolute>());
-      LOG_DBG("EPD", "8179: smooth gray, B/W pixels hold%s", _darkBackground ? " (dark)" : "");
+      LOG_DBG("EPD", "8179: smooth gray, B/W pixels hold%s%s", _darkBackground ? " (dark)" : "",
+              _darkBackground && _invertedImageGray ? ", pictures" : "");
     } else {
       writeLutSet(bus, lutbalance::checkedTable<kDirectGraySet, lutbalance::Policy::Absolute>());
     }

@@ -53,7 +53,8 @@ class EpdBus {
   }
   void cmdData2(uint8_t c, uint8_t a, uint8_t b) { cmd(c); data(a); data(b); }
   void cmdData(uint8_t c, const uint8_t* p, uint16_t n) { cmd(c); data(p,n); }
-  void reset(uint16_t=0) {}
+  void reset(uint16_t=0, bool=false) {}
+  bool cmdReadStream(uint8_t, uint8_t*, size_t) { return false; }
   void waitBusy(const char* =nullptr) { assert(!transaction); ++waits; busyWaitWriteCounts.push_back(writes.size()); }
   void waitRefreshComplete(const char* =nullptr) { assert(!transaction); ++waits; }
   bool isBusy() const { return false; }

@@ -87,7 +87,10 @@ Overlay with the same input bytes.
 | `asyncBase` | An ordinary asynchronous B/W refresh can supply the base. Dedicated X3 grayscale-base waveforms do not qualify. |
 | `stagingWhileBusy` | Strip uploads and `prepareGrayscaleTarget()` stage host data without SPI access while a B/W waveform is pending. This does not authorize arbitrary display calls while BUSY. |
 
-The facade reports no grayscale while inverted or without a driver. A pending
+The facade reports no grayscale while inverted or without a driver, except
+overlay gray on drivers that fold it in panel polarity: `setInvertedTextGray()`
+for text AA, `setInvertedImageGray()` for pages whose only gray is pictures
+(both UC8179). A pending
 inversion transition disables `asyncBase`. CrossPoint's renderer additionally
 disables `asyncBase` when its fading fix is active. Re-query after changing
 controller or inversion settings; the descriptor is a snapshot, not an object

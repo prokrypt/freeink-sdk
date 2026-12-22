@@ -120,6 +120,11 @@ class FreeInkDisplay {
   // in panel polarity (PanelDriver::supportsInvertedOverlayGray). Off: every
   // gray step is dropped while inverted, as before. Absolute/Direct stay off.
   void setInvertedTextGray(bool enabled) { _invertedTextGray = enabled; }
+  // The same for pages whose overlay gray is pictures only (no text AA). The
+  // app draws them in their own polarity on the inverted page, so the driver
+  // reads their masks as on a light page. Ignored while not inverted.
+  bool supportsInvertedImageGray() const;
+  void setInvertedImageGray(bool enabled);
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE
   void swapBuffers();
 #endif
@@ -523,8 +528,9 @@ class FreeInkDisplay {
   bool _inverted = false;
   bool _inversionDirty = false;
   bool _invertedTextGray = false;
+  bool _invertedImageGray = false;
   bool _pendingInverted = false;  // the pending refresh got an inverted frame: finish it inverted too
-  // True while inverted and overlay gray can't run inverted (see setInvertedTextGray).
+  // True while inverted and overlay gray can't run inverted (see setInvertedTextGray, setInvertedImageGray).
   bool invertedGrayBlocked() const;
 
   // Runtime display geometry (seeded from the driver at begin()).

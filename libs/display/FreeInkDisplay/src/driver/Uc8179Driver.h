@@ -88,6 +88,9 @@ class Uc8179Driver : public PanelDriver {
   // mirrored hold and held re-drive sets (Sharp keeps the stock set).
   void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
   bool supportsInvertedOverlayGray() const override { return true; }
+  // Pictures on a dark page: light-page fold and kDirectGrayHoldImageSet.
+  bool supportsInvertedImageGray() const override { return true; }
+  void setInvertedImageGray(bool enabled) override { _invertedImageGray = enabled; }
 
   // No imageGrayLevels() override: upstream's 0/60/179/255 was measured on its
   // own short gray LUT, not on kDirectGraySet, which every gray pass here runs.
@@ -129,6 +132,8 @@ class Uc8179Driver : public PanelDriver {
   int bwSwingFrame(bool fast, bool expLut, bool complement, bool selective, bool nullLut, uint8_t scrubFrames) const;
   // A gray pass holds black/white pixels (Softfast over its B/W base): no swing.
   bool grayPassHolds(bool overlayPlanes) const;
+  // The overlay masks are text AA in panel polarity, every level the NOT of light mode's.
+  bool darkFold() const { return _darkBackground && !_invertedImageGray; }
   void configureDirectGrayscale(EpdBus& bus);
   void restoreBwConfiguration(EpdBus& bus);
   // Stream a framebuffer into a RAM plane (ramCmd): reverse row order, use PSR
@@ -190,6 +195,7 @@ class Uc8179Driver : public PanelDriver {
   bool _nullLut = false;  // this refresh runs makeNullLuts (requestUc8179NullNext)
   bool _smoothGray = false;     // setSmoothGray(): hold set when the B/W base is shown
   bool _darkBackground = false;  // setBackgroundHint(): frames arrive inverted (dark mode)
+  bool _invertedImageGray = false;  // setInvertedImageGray(): dark page, gray masks are pictures
   bool _bwBaseShown = false;     // the last B/W refresh showed the base the gray planes come from
   bool _absoluteGrayPlanes = false;
   bool _absoluteInput = false;

@@ -265,6 +265,10 @@ class PanelDriver {
   // polarity (see setBackgroundHint). Absolute/Direct planes stay unsupported
   // while inverted.
   virtual bool supportsInvertedOverlayGray() const { return false; }
+  // True when that gray can also be pictures drawn in their own polarity: while
+  // enabled, an inverted page's masks fold as on a light page.
+  virtual bool supportsInvertedImageGray() const { return false; }
+  virtual void setInvertedImageGray(bool enabled) { (void)enabled; }
   // Capture the cancellation generation at the start of a logical UI render.
   // This must happen before CPU-side composition: input arriving while an old
   // frame is being composed must still cancel its optional post-refresh work.
