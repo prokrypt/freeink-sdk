@@ -534,6 +534,7 @@ class InputManager {
   uint8_t twoButtonPhysicalState;
   unsigned long twoButtonPressStart;
   bool twoButtonLongPressActive;
+  bool twoButtonChordSeen = false;  // both buttons were down during this press
 
   bool touchDataEnabled = false;         // I2C up, controller present
   bool touchAsleep = false;              // GT911 sent to sleep by setTouchSleep()
