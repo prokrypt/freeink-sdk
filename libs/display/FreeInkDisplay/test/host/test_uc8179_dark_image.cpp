@@ -140,5 +140,47 @@ int main() {
   const lutbalance::LutSet text = uploadedLuts(display._bus);
   assert(lutbalance::balanced(text, lutbalance::Policy::Absolute));
   assert(drives(text, lutbalance::Wk) && !drives(text, lutbalance::Kw));
-  std::puts("UC8179 dark page pictures: levels, hold, balance and exit paint passed");
+
+  // Text AA whose every gray pixel is dark (Text Darkness): the hold sets ground
+  // that row, so no waveform runs, and the next turn diffs against the B/W base.
+  const Bytes picturePage = page;
+  for (unsigned x = 0; x < 100; ++x) page[x] = 0x99;  // gray text pixels are ink in the B/W base
+  for (const bool dark : {false, true}) {
+    display.setInverted(dark);
+    memset(display.getFrameBuffer(), 0xFF, size);
+    display.displayBuffer(FreeInkDisplay::HALF_REFRESH);
+    showBase();
+    display._bus.clear();
+    display.copyGrayscaleBuffers(msb.data(), msb.data());
+    display.displayGrayBuffer();
+    for (const auto& w : display._bus.writes) assert(w.command != 0x12);
+    assert(!display.grayOnPanel());
+    memcpy(display.getFrameBuffer(), page.data(), size);
+    display.cleanupGrayscaleBuffers(display.getFrameBuffer());
+    const Bytes& oldPlane = last(display._bus, 0x10).bytes;
+    for (unsigned x = 0; x < 100; ++x) assert(oldPlane[sentRow + x] == uint8_t(dark ? ~page[x] : page[x]));
+    assert(driver._oldPlaneValid && !driver._needFullClear);
+
+    // One light pixel is enough to run it; so is the full swing (smooth off).
+    showBase();
+    display._bus.clear();
+    display.copyGrayscaleBuffers(lsb.data(), msb.data());
+    display.displayGrayBuffer();
+    assert(display.grayOnPanel());
+    display.setSmoothGray(false);
+    showBase();
+    display.copyGrayscaleBuffers(msb.data(), msb.data());
+    display.displayGrayBuffer();
+    assert(display.grayOnPanel());
+    display.setSmoothGray(true);
+  }
+  page = picturePage;
+
+  // Pictures on a dark page drive dark gray too.
+  display.setInvertedImageGray(true);
+  showBase();
+  display.copyGrayscaleBuffers(msb.data(), msb.data());
+  display.displayGrayBuffer();
+  assert(display.grayOnPanel());
+  std::puts("UC8179 dark page pictures: levels, hold, balance, exit paint and empty text pass passed");
 }
