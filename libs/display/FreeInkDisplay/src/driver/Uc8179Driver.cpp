@@ -1359,6 +1359,7 @@ void Uc8179Driver::copyGrayscaleLsb(EpdBus& bus, const uint8_t* lsb) {
               _darkBackground ? Uc8179FlashKind::GrayDark : Uc8179FlashKind::Gray);
   }
   _oldPlaneStale = false;  // every branch below overwrites DTM1
+  _holdSetDrives = true;   // until copyGrayscaleMsb has seen both masks
   if (_absoluteInput) {
     bus.waitBusy(" absolute plane");
     streamPlane(bus, CMD_DTM1, lsb, false);
@@ -1415,11 +1416,15 @@ void Uc8179Driver::copyGrayscaleMsb(EpdBus& bus, const uint8_t* msb) {
     // bit, so an lsb-only pixel (not a valid mask pair) is never trusted as B/W.
     if (_grayMask != nullptr) {
       uint32_t pixels = 0;
+      uint8_t unpaired = 0;
       for (uint32_t i = 0; i < _bufferSize; i++) {
+        unpaired |= _grayMask[i] ^ msb[i];  // _grayMask still holds lsb
         _grayMask[i] = static_cast<uint8_t>(_grayMask[i] | msb[i]);
         pixels += __builtin_popcount(_grayMask[i]);
       }
       _grayMaskPixels = pixels;
+      // Text hold sets ground dark gray (both masks set); the picture set drives both grays.
+      _holdSetDrives = _darkBackground && _invertedImageGray ? pixels != 0 : unpaired != 0;
     }
     // The stock gray_aa routine restores BOTH controller planes to its B/W base
     // after the gray activation. Recover that base now while plane0 and the MSB
@@ -1475,6 +1480,15 @@ bool Uc8179Driver::startGray(EpdBus& bus) {
       _needFullClear = true;
       _oldPlaneValid = false;
       _bwPlanesSynced = false;
+      return false;
+    }
+    if (!_holdSetDrives && grayPassHolds(overlayPlanes)) {
+      // Every row the planes select is grounded: the waveform would run ~1.2 s
+      // for nothing. The panel keeps the B/W base; only DTM1 needs it back.
+      LOG_DBG("EPD", "8179: gray pass skipped, no pixel to drive");
+      planFlash(false, Uc8179FlashKind::Gray);
+      _absoluteGrayPlanes = false;
+      _oldPlaneStale = true;
       return false;
     }
     // Power on first so the setup keeps power and never resets the controller,

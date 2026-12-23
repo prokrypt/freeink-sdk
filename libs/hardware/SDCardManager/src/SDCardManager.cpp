@@ -107,11 +107,12 @@ FsBlockDeviceInterface* SDCardManager::detachFilesystemForRawAccess() {
   return _dev;
 }
 
-bool SDCardManager::shutdown() {
+bool SDCardManager::shutdown(const bool force) {
   if (!initialized || !_dev) return true;
-  if (!syncFilesystem()) return false;
-  // end() only releases the mounted volume; syncFilesystem() must succeed
-  // before stopping the host or changing the bus pads.
+  // end() only releases the mounted volume; unless forced, syncFilesystem()
+  // must succeed before stopping the host or changing the bus pads.
+  const bool synced = syncFilesystem();
+  if (!synced && !force) return false;
   _vol.end();
   _dev->end();  // frees the card and runs sdmmc_host_deinit()
   // sdmmc_host_deinit() leaves the bus pads in their last GPIO-matrix state:
@@ -131,7 +132,7 @@ bool SDCardManager::shutdown() {
   cachedTotalBytes = 0;
   cachedUsedBytes = 0;
   cachedUsedBytesValid = false;
-  return true;
+  return synced;
 }
 #else
 SDCardManager::SDCardManager() : sd() {}

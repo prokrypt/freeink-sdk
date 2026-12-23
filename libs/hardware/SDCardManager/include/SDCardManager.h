@@ -123,11 +123,16 @@ class SDCardManager {
   // float the bus pads so their pull-ups stop back-feeding the card's VDD net
   // through sleep. Idempotent; call only after all file users have stopped. A
   // deep-sleep wake resets the MCU and remounts through begin().
-  bool shutdown();
+  // A failed volume flush returns false and leaves the card mounted for a
+  // retry; force stops it anyway, for a sleep that drops the cache regardless.
+  bool shutdown(bool force = false);
 #else
   // SPI/SdFat boards: sleep either cuts power entirely (C3 Xteink) or gates the
   // SD rail in powerDownRailsForSleep(); there is no host to stop.
-  bool shutdown() { return !initialized || syncFilesystem(); }
+  bool shutdown(bool force = false) {
+    (void)force;
+    return !initialized || syncFilesystem();
+  }
 #endif
 
   static SDCardManager& getInstance() { return instance; }

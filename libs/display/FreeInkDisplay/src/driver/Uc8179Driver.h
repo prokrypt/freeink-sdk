@@ -191,6 +191,7 @@ class Uc8179Driver : public PanelDriver {
   uint8_t _otpVcom[12] = {};  // OTP VCOM_DC per temperature range
   uint8_t _otpTrs = 0;        // ranges read; 0 = gray packet VCOM
   uint8_t _vcomTrLogged = 0xFF;  // TR whose VCOM was last logged (0xFE: fallback)
+  bool _holdSetDrives = true;    // the loaded gray masks have a pixel the hold set drives
   bool _paintForGrayBase = false;  // exit paint runs as a gray page's base (shorter)
   bool _nullLut = false;  // this refresh runs makeNullLuts (requestUc8179NullNext)
   bool _smoothGray = false;     // setSmoothGray(): hold set when the B/W base is shown
