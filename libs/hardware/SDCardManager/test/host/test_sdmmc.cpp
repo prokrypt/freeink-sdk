@@ -55,5 +55,16 @@ int main() {
   assert(manager.detachFilesystemForRawAccess() != nullptr);
   assert(!manager.ready() && fakeSd::volumeEnds == 2);
   assert(deviceEnds == stopped);  // raw owner keeps its transport alive
+
+  // Forced (deep sleep): a failed flush is reported, but the card still stops.
+  assert(manager.begin());
+  fakeSd::rootSyncFails = true;
+  const auto volumes = fakeSd::volumeEnds;
+  const auto devices = deviceEnds;
+  floatedPins = 0;
+  assert(!manager.shutdown(/*force=*/true));
+  assert(!manager.ready());
+  assert(fakeSd::volumeEnds == volumes + 1 && deviceEnds == devices + 1 && floatedPins == 6);
+  fakeSd::rootSyncFails = false;
   std::puts("SDMMC checked shutdown and raw-handoff tests passed");
 }
