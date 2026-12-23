@@ -70,14 +70,18 @@ void button(Frame<MaxInteractions>& frame, Rect rect, const ButtonProps& props) 
   const int16_t iconH = icon ? (props.iconSize > 0 ? props.iconSize : static_cast<int16_t>(icon.height)) : 0;
   const BitmapMode iconMode = props.iconSize > 0 ? BitmapMode::Contain : BitmapMode::Center;
   if (icon && props.label) {
-    Size labelSize = frame.target().measureText(props.text.font, props.label, props.text);
-    int16_t totalW = static_cast<int16_t>(iconW + props.gap + labelSize.width);
+    // A label too long for the button is cut to the room beside the icon, which stays inside.
+    const int room = content.width - iconW - props.gap;
+    const int16_t labelRoom = static_cast<int16_t>(room > 0 ? room : 0);
+    const Size labelSize = frame.target().measureText(props.text.font, props.label, props.text);
+    const int16_t labelW = labelSize.width < labelRoom ? labelSize.width : labelRoom;
+    int16_t totalW = static_cast<int16_t>(iconW + props.gap + labelW);
     int16_t x = static_cast<int16_t>(content.x + (content.width - totalW) / 2);
-    const int16_t iconX = props.iconOnRight ? static_cast<int16_t>(x + labelSize.width + props.gap) : x;
+    const int16_t iconX = props.iconOnRight ? static_cast<int16_t>(x + labelW + props.gap) : x;
     Rect iconRect{iconX, static_cast<int16_t>(content.y + (content.height - iconH) / 2), iconW, iconH};
     frame.target().bitmap(iconRect, icon, iconMode, style.foreground);
     const int16_t textX = props.iconOnRight ? x : static_cast<int16_t>(x + iconW + props.gap);
-    Rect textRect{textX, content.y, props.iconOnRight ? labelSize.width : static_cast<int16_t>(content.right() - textX),
+    Rect textRect{textX, content.y, props.iconOnRight ? labelW : static_cast<int16_t>(content.right() - textX),
                   content.height};
     TextStyle textStyle = textStyleWithForeground(props.text, style.foreground);
     textStyle.align = TextAlign::Left;

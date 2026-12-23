@@ -3542,6 +3542,30 @@ void testButtonHitPadding() {
   CHECK_EQ(interactions2.data()[0].rect.bottom(), 800);
 }
 
+// A label too long for an icon button is cut; the icon stays inside, on either side.
+void testIconButtonLongLabel() {
+  static const uint8_t pixels[128] = {};
+  for (const bool iconOnRight : {false, true}) {
+    FakeDrawTarget draw;
+    DeviceContext device = makeDevice();
+    InputSnapshot input;
+    InteractionBuffer<4> interactions;
+    Frame<4> frame(draw, device, input, interactions);
+    ButtonProps props;
+    props.label = "A label much wider than its tile";
+    props.icon = BitmapRef{pixels, 32, 32};
+    props.iconOnRight = iconOnRight;
+    const Rect rect{100, 0, 90, 44};
+    button(frame, rect, props);
+    CHECK_EQ(draw.countKind(FakeDrawTarget::Op::Bitmap), 1u);
+    CHECK_EQ(draw.countKind(FakeDrawTarget::Op::Text), 1u);
+    for (size_t i = 0; i < draw.opCount; ++i) {
+      CHECK(draw.ops[i].rect.x >= rect.x);
+      CHECK(draw.ops[i].rect.right() <= rect.right());
+    }
+  }
+}
+
 void testInvertedDrawTarget() {
   CHECK(invertedColor(Color::Black) == Color::White);
   CHECK(invertedColor(Color::White) == Color::Black);
@@ -6308,6 +6332,7 @@ int main() {
   testMeasureWrappedText();
   testOptionDialogWindow();
   testButtonHitPadding();
+  testIconButtonLongLabel();
   testInvertedDrawTarget();
   testStyleSetUnset();
   testDefaultStyles();
