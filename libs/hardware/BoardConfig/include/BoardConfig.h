@@ -2514,12 +2514,14 @@ inline void holdPowerRails() {
 #endif
       continue;
     }
-    // A previous power-off may have latched the pin LOW with gpio_hold_en —
-    // a state that survives a reset and a USB-powered deep-sleep wake, and
-    // silently defeats the digitalWrite below. Release it first.
-    gpio_hold_dis(static_cast<gpio_num_t>(pin));
+    // The sleep path holds the pin with gpio_hold_en: HIGH to stay powered, LOW
+    // for a power-off. The hold survives a reset and a deep-sleep wake, while the
+    // GPIO registers behind it reset to input / LOW. Set them first (the held pad
+    // ignores the writes), then release: the pad goes straight to HIGH. Released
+    // first, a latch held HIGH dips and can cut the board's own power.
     pinMode(pin, OUTPUT);
     digitalWrite(pin, HIGH);
+    gpio_hold_dis(static_cast<gpio_num_t>(pin));
   }
   // Charger enable (see PowerConfig::chargeEnable). Held with gpio_hold_en so the
   // level survives esp_sleep_config_gpio_isolate() and deep sleep (PowerManager

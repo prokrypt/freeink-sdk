@@ -14,6 +14,18 @@ Checks that native USB Serial/JTAG output is serviced without a blocking flush,
 and that UART, TinyUSB, Sticky's UART bridge, and simulator builds remain no-ops.
 Device tests must also verify timely acknowledgements and intact transfer data.
 
+## Power latch at wake
+
+```sh
+python3 libs/hardware/BoardConfig/test/host/run_power_latch.py
+```
+
+Runs `holdPowerRails()` against a model pad with the ESP32-S3 hold rule, for the
+X4 Pro, X4 Classic and Sticky. A latch held HIGH through deep sleep must never
+leave HIGH during the wake, one held LOW by a power-off must still go HIGH, and
+neither may stay held. The model has no timing or supply, so whether the board
+stays powered still needs a device.
+
 ## Paper Mono bring-up
 
 ```sh
